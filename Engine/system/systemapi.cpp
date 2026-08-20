@@ -4,6 +4,7 @@
 #include "api/x11api.h"
 #include "api/macosapi.h"
 #include "api/iosapi.h"
+#include "api/ps4api.h"
 #include "eventdispatcher.h"
 
 #include <Tempest/Event>
@@ -104,6 +105,8 @@ SystemApi& SystemApi::inst() {
   static MacOSApi api;
 #elif defined(__IOS__)
   static iOSApi api;
+#elif defined(__PS4__)
+  static PS4Api api;
 #endif
   return api;
   }

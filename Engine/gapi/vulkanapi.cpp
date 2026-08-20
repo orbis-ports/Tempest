@@ -27,6 +27,13 @@ using namespace Tempest::Detail;
 
 #if defined(__WINDOWS__)
 #define SURFACE_EXTENSION_NAME VK_KHR_WIN32_SURFACE_EXTENSION_NAME
+#elif defined(__PS4__)
+// The console's surface extension is VK_EXT_headless_surface, and that is not a placeholder:
+// orbis-mesa's src/vulkan/wsi/wsi_orbis.c gives Mesa's headless swapchain a real present here -
+// registered GARLIC buffers and sceVideoOutSubmitFlip. There is no DRM, no dma-buf and no
+// compositor, so a surface type of its own would have meant touching Mesa's XML and generated
+// entry points to arrive at the same VkSwapchainKHR.
+#define SURFACE_EXTENSION_NAME VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME
 #elif defined(__UNIX__)
 #define SURFACE_EXTENSION_NAME VK_KHR_XLIB_SURFACE_EXTENSION_NAME
 #endif
@@ -115,6 +122,11 @@ struct Tempest::VulkanApi::Impl {
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     createInfo.pApplicationInfo = &appInfo;
 
+    // ⚠ PS4 TAKES THIS LIST UNCHANGED, and the arm that used to skip VK_EXT_debug_report here is gone.
+    // RADV advertises it unconditionally - `.EXT_debug_report = true` in radv_instance.c sits outside
+    // every #ifdef - so there was nothing to avoid. Worth stating because asking for an extension the
+    // driver does NOT advertise fails vkCreateInstance outright, which is how this platform's first
+    // swapchain attempt died, on VK_KHR_surface (that one is behind RADV_USE_WSI_PLATFORM).
     std::vector<const char*> rqExt = {
       VK_EXT_DEBUG_REPORT_EXTENSION_NAME,
       VK_KHR_SURFACE_EXTENSION_NAME,

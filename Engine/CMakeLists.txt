@@ -4,6 +4,14 @@ project(Tempest)
 
 set(CMAKE_CXX_STANDARD 20)
 
+# Set before the option()s below, which then find the cache entry already there. A statically linked
+# eboot; openal has no PS4 backend; RADV is the only graphics backend and must be built first.
+if(PS4)
+  set(TEMPEST_BUILD_SHARED OFF CACHE BOOL "Build shared Tempest." FORCE)
+  set(TEMPEST_BUILD_AUDIO  OFF CACHE BOOL "Build openal sound support" FORCE)
+  set(TEMPEST_BUILD_VULKAN ON  CACHE BOOL "Build vulkan support" FORCE)
+endif()
+
 option(TEMPEST_BUILD_SHARED "Build shared Tempest." ON)
 
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -145,17 +153,29 @@ if(TEMPEST_BUILD_VULKAN)
   add_definitions(-DVULKAN_HPP_NO_EXCEPTIONS)
   add_definitions(-DVULKAN_HPP_NO_SMART_HANDLE)
 
-  if("${CMAKE_SIZEOF_VOID_P}" EQUAL "8")
-    target_link_directories(${PROJECT_NAME} PRIVATE "$ENV{VULKAN_SDK}/lib")
+  if(PS4)
+    # ⚠ NO VULKAN LOADER HERE AND NONE POSSIBLE: the eboot is static, and RADV's archive exports only
+    # vk_icd* - zero vkXxx. ps4-vkloader supplies them, and the headers the driver was built against;
+    # a mismatched vulkan_core.h is a struct-layout bug that compiles cleanly.
+    if(NOT TARGET ps4-vkloader)
+      message(FATAL_ERROR
+        "PS4 needs the ps4-vkloader target: add_subdirectory(\"\${ORBIS_COMPAT_DIR}/vkloader\" "
+        "ps4-vkloader) in the consuming project. Engine/ alone cannot be configured for this platform.")
+    endif()
+    target_link_libraries(${PROJECT_NAME} PRIVATE ps4-vkloader)
   else()
-    target_link_directories(${PROJECT_NAME} PRIVATE "$ENV{VULKAN_SDK}/Lib32")
-  endif()
+    if("${CMAKE_SIZEOF_VOID_P}" EQUAL "8")
+      target_link_directories(${PROJECT_NAME} PRIVATE "$ENV{VULKAN_SDK}/lib")
+    else()
+      target_link_directories(${PROJECT_NAME} PRIVATE "$ENV{VULKAN_SDK}/Lib32")
+    endif()
 
-  target_include_directories(${PROJECT_NAME} PRIVATE "$ENV{VULKAN_SDK}/include")
-  if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE vulkan-1)
-  else()
-    target_link_libraries(${PROJECT_NAME} PRIVATE vulkan)
+    target_include_directories(${PROJECT_NAME} PRIVATE "$ENV{VULKAN_SDK}/include")
+    if(WIN32)
+      target_link_libraries(${PROJECT_NAME} PRIVATE vulkan-1)
+    else()
+      target_link_libraries(${PROJECT_NAME} PRIVATE vulkan)
+    endif()
   endif()
 endif()
 
@@ -329,6 +349,10 @@ elseif(IOS)
   target_link_libraries(${PROJECT_NAME} PRIVATE "-framework UiKit" "-framework Foundation" "-framework QuartzCore" "-framework Metal")
 elseif(APPLE)
   target_link_libraries(${PROJECT_NAME} PRIVATE "-framework AppKit" "-framework QuartzCore" "-framework Metal")
+elseif(PS4)
+  # ⚠ SceGnmDriver and SceVideoOut belong to ps4-vkloader, not here - they are the DRIVER's, and were
+  # named twice. No SceKeyboard: sceKeyboardInit traps on this firmware and takes the process with it.
+  target_link_libraries(${PROJECT_NAME} PRIVATE ScePad SceUserService)
 elseif(UNIX)
   target_link_libraries(${PROJECT_NAME} PRIVATE X11 Xcursor)
 endif()

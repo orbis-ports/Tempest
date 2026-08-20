@@ -22,6 +22,11 @@
 #  include <vulkan/vulkan_xlib.h>
 #  undef Always
 #  undef None
+#elif defined(__PS4__)
+// NO PLATFORM HEADER, AND NONE IS MISSING. Every arm above defines VK_USE_PLATFORM_* and includes a window
+// system's Vulkan header; VK_EXT_headless_surface needs neither, because VkHeadlessSurfaceCreateInfoEXT and
+// vkCreateHeadlessSurfaceEXT are core vulkan_core.h. So this arm is empty on purpose - its whole job is to
+// keep the #else's #error from firing. Deleting it does not simplify anything; it breaks the build.
 #else
 #  error "WSI is not implemented on this platform"
 #endif
@@ -175,8 +180,19 @@ bool VSwapchain::checkPresentSupport(VkPhysicalDevice device, uint32_t queueFami
     auto visualId = XVisualIDFromVisual(DefaultVisual(dpy,screen));
     presentSupport = vkGetPhysicalDeviceXlibPresentationSupportKHR(device,queueFamilyIndex,dpy,visualId)!=VK_FALSE;
     }
+#elif defined(__PS4__)
+  // ⚠ TRUE WITHOUT ASKING, because there is nothing to ask. A headless surface has no
+  // vkGetPhysicalDeviceXPresentationSupportKHR - the query exists to match a queue family against a window
+  // system's display connection, and here presentation is sceVideoOut, which the driver owns behind the
+  // swapchain (orbis-mesa's src/vulkan/wsi/wsi_orbis.c). The queue's ability to present is settled by
+  // vkGetPhysicalDeviceSurfaceSupportKHR, which this platform answers like any other.
+  const bool presentSupport = true;
 #else
 #warning "wsi for vulkan not implemented on this platform"
+  // Declared here too, because this arm did not compile at all before: `presentSupport` existed only in the two
+  // arms above, so any platform reaching the #else got "use of undeclared identifier" rather than the warning
+  // it was meant to get.
+  const bool presentSupport = false;
 #endif
   return presentSupport;
   }
@@ -244,6 +260,14 @@ VkSurfaceKHR VSwapchain::createSurface(VkInstance instance, void* hwnd) {
   createInfo.dpy    = reinterpret_cast<Display*>(X11Api::display());
   createInfo.window = ::Window(hwnd);
   if(vkCreateXlibSurfaceKHR(instance, &createInfo, nullptr, &ret)!=VK_SUCCESS)
+    throw std::system_error(Tempest::GraphicsErrc::NoDevice);
+#elif defined(__PS4__)
+  // ⚠ hwnd IS IGNORED, AND THE EARLY RETURN ABOVE IS WHY THIS STILL WORKS. There is no window on this console -
+  // SystemApi hands out a non-null token so the engine's window plumbing is satisfied, and a headless surface has
+  // nothing to attach to anyway: it names THE display, of which there is one.
+  VkHeadlessSurfaceCreateInfoEXT createInfo = {};
+  createInfo.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT;
+  if(vkCreateHeadlessSurfaceEXT(instance, &createInfo, nullptr, &ret)!=VK_SUCCESS)
     throw std::system_error(Tempest::GraphicsErrc::NoDevice);
 #else
 #warning "wsi for vulkan not implemented on this platform"

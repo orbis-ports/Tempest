@@ -14,6 +14,11 @@
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#elif defined(__PS4__) || defined(__ORBIS__)
+  // Orbis is FreeBSD-derived and predefines unix/__unix__/__unix, so this branch
+  // must come first: __UNIX__ would select the X11 backend.
+  #undef  __PS4__
+  #define __PS4__     1
 #elif defined(unix) || defined(__unix__) || defined(__unix)
   #if defined(linux) || defined(__linux) || defined(__linux__)
     #undef  __LINUX__
