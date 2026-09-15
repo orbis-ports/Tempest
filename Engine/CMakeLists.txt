@@ -351,8 +351,9 @@ elseif(APPLE)
   target_link_libraries(${PROJECT_NAME} PRIVATE "-framework AppKit" "-framework QuartzCore" "-framework Metal")
 elseif(PS4)
   # ⚠ SceGnmDriver and SceVideoOut belong to ps4-vkloader, not here - they are the DRIVER's, and were
-  # named twice. No SceKeyboard: sceKeyboardInit traps on this firmware and takes the process with it.
-  target_link_libraries(${PROJECT_NAME} PRIVATE ScePad SceUserService)
+  # named twice. SceKeyboard and SceMouse are .sprx the backend loads through SceSysmodule before the
+  # first call - see system/api/ps4input.cpp.
+  target_link_libraries(${PROJECT_NAME} PRIVATE SceKeyboard SceMouse SceSysmodule SceUserService)
 elseif(UNIX)
   target_link_libraries(${PROJECT_NAME} PRIVATE X11 Xcursor)
 endif()

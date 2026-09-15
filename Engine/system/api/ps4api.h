@@ -4,15 +4,13 @@
 
 namespace Tempest {
 
-namespace Detail {
-// The pad's binding record, declared rather than included: only padEmit's signature needs
-// the type and ps4pad.h pulls in the whole Event header.
-struct PadBind;
-}
-
 class PS4Api final: SystemApi {
   public:
     using  SystemApi::dispatchRender;
+
+    // False until a USB keyboard has been seen. The console has no other input this backend reads, so
+    // the title is expected to tell the player to plug one in while this is false.
+    static bool isKeyboardConnected();
 
   private:
     PS4Api();
@@ -36,11 +34,10 @@ class PS4Api final: SystemApi {
     void     implSetWindowTitle(SystemApi::Window *w, const char* utf8) override;
 
     // Members and not file-scope helpers: dispatchKeyDown/Up are protected statics of
-    // SystemApi and only a member of this class may call them.
-    static void padSetup();
-    static void padPoll(Tempest::Window& w);
-    static void padEmit(Tempest::Window& w, const Tempest::Detail::PadBind& b, bool down);
-    static void padReleaseAll(Tempest::Window& w);
+    // SystemApi and only a member of this class may call them. Defined in ps4input.cpp.
+    static void inputPoll(Tempest::Window& w);
+    static void keyboardPoll(Tempest::Window& w, uint64_t now);
+    static void mousePoll(Tempest::Window& w);
 
   friend class SystemApi;
   };
