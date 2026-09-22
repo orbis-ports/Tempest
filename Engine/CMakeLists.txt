@@ -159,7 +159,7 @@ if(TEMPEST_BUILD_VULKAN)
     # a mismatched vulkan_core.h is a struct-layout bug that compiles cleanly.
     if(NOT TARGET ps4-vkloader)
       message(FATAL_ERROR
-        "PS4 needs the ps4-vkloader target: add_subdirectory(\"\${ORBIS_COMPAT_DIR}/vkloader\" "
+        "PS4 needs the ps4-vkloader target: add_subdirectory(\"\${ORBSDK_ROOT}/runtime/vkloader\" "
         "ps4-vkloader) in the consuming project. Engine/ alone cannot be configured for this platform.")
     endif()
     target_link_libraries(${PROJECT_NAME} PRIVATE ps4-vkloader)
