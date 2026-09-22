@@ -7,9 +7,6 @@
 
 #include <orbis/libkernel.h>
 
-// clock_gettime is interposed by orbis-compat: this SDK's clock-id table is Linux's, the kernel's is
-// FreeBSD's, and CLOCK_MONOTONIC lands on CPU time. See its include/orbis_clock.h.
-#include <orbis_clock.h>
 
 #include <cstdio>   // fflush before the hard exit below - the log relay is buffered
 #include <cstdlib>  // _Exit: the exit watchdog
@@ -108,10 +105,6 @@ int PS4Api::implExec(AppCallBack& cb) {
   }
 
 void PS4Api::implProcessEvents(AppCallBack& cb) {
-  // Once per process, and it reports through orbis_log - the same hook every other correction
-  // in the overlay writes to. A clock that silently regressed would put every wall-time number
-  // measured on this console back into doubt, so it is not gated.
-  orbis::clockProbe();
   if(mainWindow.owner!=nullptr) {
     inputPoll(*mainWindow.owner);
     }
