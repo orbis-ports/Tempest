@@ -292,6 +292,16 @@ void Sdl2Api::dispatchEvent(const SDL_Event& e) {
         SystemApi::dispatchKeyUp  (w,k,scan);
       break;
       }
+    case SDL_TEXTINPUT: {
+      // from an on-screen keyboard: takeText has the text of a real one
+      for(char16_t c:TextCodec::toUtf16(e.text.text)) {
+        KeyEvent down(Event::K_NoKey,c,Event::M_NoModifier,Event::KeyDown);
+        KeyEvent up  (Event::K_NoKey,c,Event::M_NoModifier,Event::KeyUp);
+        SystemApi::dispatchKeyDown(w,down,SDL_NUM_SCANCODES);
+        SystemApi::dispatchKeyUp  (w,up,  SDL_NUM_SCANCODES);
+        }
+      break;
+      }
     case SDL_MOUSEMOTION: {
       if(SDL_GetRelativeMouseMode())
         cursor += Point(e.motion.xrel,e.motion.yrel); else
