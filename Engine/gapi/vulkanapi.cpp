@@ -16,6 +16,7 @@
 #include <Tempest/Pixmap>
 #include <Tempest/Log>
 #include <Tempest/Application>
+#include <Tempest/SystemApi>
 
 #include <libspirv/libspirv.h>
 
@@ -90,7 +91,9 @@ static std::vector<VkExtensionProperties> instExtensionsList() {
 // surface extension of the window system
 // on linux: wayland unless TEMPEST_DISABLE_WAYLAND=1, the same decision as SystemApi::inst()
 static const char* surfaceExtensionName() {
-#if defined(__WINDOWS__)
+#if defined(TEMPEST_EXTERNAL_PLATFORM)
+  return SystemApi::surfaceExtension();
+#elif defined(__WINDOWS__)
   return VK_KHR_WIN32_SURFACE_EXTENSION_NAME;
 #elif defined(__ANDROID__)
   return VK_KHR_ANDROID_SURFACE_EXTENSION_NAME;

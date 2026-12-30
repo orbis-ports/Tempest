@@ -15,7 +15,9 @@
 #include "system/api/waylandapi.h"
 #endif
 
-#if defined(__WINDOWS__)
+#if defined(TEMPEST_EXTERNAL_PLATFORM)
+// SystemApi creates the surface
+#elif defined(__WINDOWS__)
 #  define VK_USE_PLATFORM_WIN32_KHR
 #  include <windows.h>
 #  include <vulkan/vulkan_win32.h>
@@ -245,7 +247,11 @@ VSwapchain::~VSwapchain() {
   }
 
 bool VSwapchain::checkPresentationSupport(VkPhysicalDevice device, uint32_t queueFamilyIndex) {
-#if defined(__WINDOWS__)
+#if defined(TEMPEST_EXTERNAL_PLATFORM)
+  (void)device;
+  (void)queueFamilyIndex;
+  return true;
+#elif defined(__WINDOWS__)
   const bool presentSupport = vkGetPhysicalDeviceWin32PresentationSupportKHR(device, queueFamilyIndex)!=VK_FALSE;
   return presentSupport;
 #elif defined(__ANDROID__)
@@ -272,7 +278,10 @@ bool VSwapchain::checkPresentationSupport(VkPhysicalDevice device, uint32_t queu
   }
 
 VkResult VSwapchain::createSurface(VkInstance instance, void* hwnd, VkSurfaceKHR* pSurface) {
-#ifdef __WINDOWS__
+#if defined(TEMPEST_EXTERNAL_PLATFORM)
+  const bool ok = SystemApi::createSurface(instance,reinterpret_cast<SystemApi::Window*>(hwnd),pSurface);
+  return ok ? VK_SUCCESS : VK_ERROR_UNKNOWN;
+#elif defined(__WINDOWS__)
   VkWin32SurfaceCreateInfoKHR createInfo={};
   createInfo.sType     = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
   createInfo.hinstance = GetModuleHandleA(nullptr);

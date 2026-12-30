@@ -101,6 +101,7 @@ uint16_t SystemApi::translateKey(uint64_t scancode) {
   return Event::K_NoKey;
   }
 
+#if !defined(TEMPEST_EXTERNAL_PLATFORM)
 SystemApi& SystemApi::inst() {
  #ifdef __WINDOWS__
   static WindowsApi api;
@@ -125,6 +126,7 @@ SystemApi& SystemApi::inst() {
 #endif
   return api;
   }
+#endif
 
 void SystemApi::dispatchOverlayRender(Tempest::Window &w, PaintEvent& e) {
   dispatcher.dispatchOverlayRender(w,e);

@@ -71,6 +71,12 @@ class SystemApi {
     static void     addOverlay (UiOverlay* ui);
     static void     takeOverlay(UiOverlay* ui);
 
+#if defined(TEMPEST_EXTERNAL_PLATFORM)
+    // Defined by the application, together with inst().
+    static const char* surfaceExtension();
+    static bool        createSurface(void* vkInstance, SystemApi::Window* w, void* vkSurface);
+#endif
+
   protected:
     struct AppCallBack {
       virtual ~AppCallBack()=default;

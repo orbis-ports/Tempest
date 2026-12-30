@@ -14,6 +14,8 @@
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#elif defined(TEMPEST_EXTERNAL_PLATFORM)
+  // the application implements SystemApi, see SystemApi::inst
 #elif defined(unix) || defined(__unix__) || defined(__unix)
   #if defined(linux) || defined(__linux) || defined(__linux__)
     #undef  __LINUX__

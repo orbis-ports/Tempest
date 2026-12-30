@@ -38,6 +38,8 @@ else()
   option(TEMPEST_BUILD_WAYLAND     "Build wayland support"   OFF)
 endif()
 
+option(TEMPEST_EXTERNAL_PLATFORM "The application implements SystemApi" OFF)
+
 # This warning only occurs in CMake 3.24 or greater.
 # https://cmake.org/cmake/help/latest/policy/CMP0135.html#cmp0135
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24")
@@ -218,6 +220,11 @@ if(TEMPEST_BUILD_WAYLAND)
   add_definitions(-DTEMPEST_BUILD_WAYLAND)
   add_subdirectory("thirdparty/wayland-protocols" EXCLUDE_FROM_ALL)
   target_link_libraries(${PROJECT_NAME} PRIVATE wayland_protocols xkbcommon)
+endif()
+
+### Platform of the application
+if(TEMPEST_EXTERNAL_PLATFORM)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC TEMPEST_EXTERNAL_PLATFORM)
 endif()
 
 ### Spirv-cross
