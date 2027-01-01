@@ -5,7 +5,7 @@
 #include <Tempest/Log>
 #include <Tempest/Window>
 
-#include <orbis/libkernel.h>
+#include <orbabi/libkernel.h>
 
 // clock_gettime is interposed by orbis-compat: this SDK's clock-id table is Linux's, the kernel's is
 // FreeBSD's, and CLOCK_MONOTONIC lands on CPU time. See its include/orbis_clock.h.

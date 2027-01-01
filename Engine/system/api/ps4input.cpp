@@ -6,10 +6,11 @@
 #include <Tempest/Log>
 #include <Tempest/Window>
 
-#include <orbis/Keyboard.h>
-#include <orbis/Sysmodule.h>
-#include <orbis/UserService.h>
-#include <orbis/libkernel.h>
+#include <orbabi/libSceKeyboard.h>
+#include <orbabi/libSceMouse.h>
+#include <orbabi/libSceSysmodule.h>
+#include <orbabi/libSceUserService.h>
+#include <orbabi/libkernel.h>
 
 #include <atomic>
 #include <cstdint>
@@ -23,17 +24,18 @@ using namespace Tempest;
 // Most of what is known about these two libraries on this console was measured by RetroArch's PS4
 // port (input/drivers/ps4_input.c, ps4/orbis_kbd_probe.c, ps4/orbis_mouse_probe.c), 2026-08-28.
 
-// ⚠ THE MOUSE ABI IS NOT IN THE SDK. <orbis/Mouse.h> declares the entry points as `void sceMouseOpen();`,
-// which in C++ means "no arguments" and would clash with these, so that header is deliberately not
-// included. Prototypes and layout below are RetroArch's hardware measurements.
-extern "C" {
-int32_t sceMouseInit(void);
-int32_t sceMouseOpen(int32_t userId, int32_t type, int32_t index, void* param);
-int32_t sceMouseRead(int32_t handle, void* data, int32_t num);
-}
-
 namespace {
 
+const int32_t  UserInvalid    = -1;
+const int32_t  PriorityLowest = 767;
+const uint32_t ModuleMouse    = 0x00A9;
+const uint32_t ModuleKeyboard = 0x0106;
+
+// Bits of the keyboard's modifiers, in HID order, and of its lights.
+const uint32_t ModShift       = 0x02 | 0x20;
+const uint32_t LightCapsLock  = 0x02;
+
+// sceMouseRead's record: RetroArch's measurements on hardware.
 struct MouseData {
   uint64_t timestamp;   // microseconds
   uint32_t connected;
@@ -92,23 +94,21 @@ bool     focusSent = false;
 int32_t userId() {
   // A guessed id opens the device for nobody, and the 0xFF "main user" constant is refused on
   // hardware. Initialize reports "already initialized" when the title did it first - harmless.
-  OrbisUserServiceInitializeParams param = {};
-  param.priority = ORBIS_KERNEL_PRIO_FIFO_LOWEST;
-  sceUserServiceInitialize(&param);
+  sceUserServiceInitialize(&PriorityLowest);
 
-  int32_t user = ORBIS_USER_SERVICE_USER_ID_INVALID;
+  int32_t user = UserInvalid;
   if(sceUserServiceGetInitialUser(&user)<0)
-    return ORBIS_USER_SERVICE_USER_ID_INVALID;
+    return UserInvalid;
   return user;
   }
 
 // ⚠ THE MODULE FIRST, ALWAYS. libSceKeyboard and libSceMouse are .sprx a title has to load itself, and
 // calling into one that is not loaded does not fail - it ends the process with no message. That is what
 // was once recorded here as "sceKeyboardInit traps on this firmware".
-bool loadModule(OrbisSysModule id, const char* name) {
-  if(sceSysmoduleIsLoaded(id)==0)
+bool loadModule(uint32_t id, const char* name) {
+  if(sceSysmoduleIsLoaded(SceSysmoduleId(id))==0)
     return true;
-  const int32_t rc = sceSysmoduleLoadModule(id);
+  const int32_t rc = sceSysmoduleLoadModule(SceSysmoduleId(id));
   if(rc!=0) {
     Log::e("ps4 input: sceSysmoduleLoadModule(",name,") failed rc=",rc," - no ",name);
     return false;
@@ -217,7 +217,7 @@ void PS4Api::keyboardPoll(Tempest::Window& w, uint64_t now) {
 
     static bool initDone = false;
     if(!initDone) {
-      if(!loadModule(ORBIS_SYSMODULE_KEYBOARD,"keyboard")) {
+      if(!loadModule(ModuleKeyboard,"keyboard")) {
         kbd.moduleFailed = true;
         return;
         }
@@ -234,7 +234,7 @@ void PS4Api::keyboardPoll(Tempest::Window& w, uint64_t now) {
     // ⚠ ONE HANDLE FOR THE LIFE OF THE PROCESS. This console hands out a finite number of these per
     // process and does not take a closed one back (RetroArch's audio ran out after eight), so a handle
     // is never closed and, once open, never reopened.
-    const int32_t h = sceKeyboardOpen(user,0,0,nullptr);
+    const int32_t h = sceKeyboardOpen(user,0,0);
     if(h<0) {
       if(!kbd.openFailSaid) {
         kbd.openFailSaid = true;
@@ -246,8 +246,8 @@ void PS4Api::keyboardPoll(Tempest::Window& w, uint64_t now) {
     Log::i("ps4 input: keyboard handle=",h," user=",user);
     }
 
-  OrbisKeyboardData data = {};
-  const int32_t     rc   = sceKeyboardReadState(kbd.handle,&data);
+  SceKeyboardData data = {};
+  const int32_t   rc   = sceKeyboardReadState(kbd.handle,&data);
 
   if(rc!=kbd.lastRc) {
     kbd.lastRc = rc;
@@ -258,16 +258,16 @@ void PS4Api::keyboardPoll(Tempest::Window& w, uint64_t now) {
 
   bool rollOver = false;
   if(rc==0) {
-    for(int32_t i=0; i<data.nkeys && i<32; ++i)
-      if(data.keycodes[i]==HidErrRollOver)
+    for(uint32_t i=0; i<data.key_count && i<16; ++i)
+      if(data.key_codes[i]==HidErrRollOver)
         rollOver = true;
     }
 
-  // ⚠ THE CONNECTED FLAG IS THE SDK's `unk1` AT 0x10, and a pulled keyboard is NOT a read error. Measured
+  // ⚠ THE CONNECTED FLAG IS AT 0x10, and a pulled keyboard is NOT a read error. Measured
   // 2026-09-15 by unplugging and replugging three times: ReadState kept returning 0 throughout, and the
   // header went 01 00 00 00 at 0x10 while attached, 00 00 00 00 while not - nothing else before nkeys
-  // moved, and the timestamp read 0 either way. The SDK's "always 1" was written with a keyboard in.
-  const bool connected = (rc==0) && (data.unk1!=0);
+  // moved, and the timestamp read 0 either way.
+  const bool connected = (rc==0) && (data.connected!=0);
   if(connected!=kbd.connected.load()) {
     kbd.connected.store(connected);
     if(connected)
@@ -284,19 +284,19 @@ void PS4Api::keyboardPoll(Tempest::Window& w, uint64_t now) {
   if(connected) {
     // ⚠ AN EMPTY REPORT IS nkeys == 1 WITH keycodes[0] == 0, not nkeys == 0 (measured) - hence the
     // HidFirstKey test rather than trusting nkeys.
-    for(int32_t i=0; i<data.nkeys && i<32; ++i) {
-      const uint16_t k = data.keycodes[i];
+    for(uint32_t i=0; i<data.key_count && i<16; ++i) {
+      const uint16_t k = data.key_codes[i];
       if(k>=HidFirstKey && k<256)
         now_[k] = true;
       }
     // Modifiers come in their own bitmask, in HID order, and possibly not in keycodes[] at all.
     for(uint8_t i=0; i<8; ++i)
-      if(data.mods & (1u<<i))
+      if(data.modifiers & (1u<<i))
         now_[HidLCtrl+i] = true;
     }
 
-  const bool shift = (data.mods & (ORBIS_KEYBOARD_MOD_LEFT_SHIFT|ORBIS_KEYBOARD_MOD_RIGHT_SHIFT))!=0;
-  const bool caps  = (data.locks & ORBIS_KEYBOARD_CAPS_LOCK)!=0;
+  const bool shift = (data.modifiers & ModShift)!=0;
+  const bool caps  = (data.lights & LightCapsLock)!=0;
 
   // ⚠ EVERY USAGE, NOT ONLY THE ONES IN THIS REPORT. A released key is simply absent from keycodes[], so
   // a loop over the report alone could press keys but never let one go. A disconnect lands here too, as
@@ -349,7 +349,7 @@ void PS4Api::mousePoll(Tempest::Window& w) {
 
     static bool initDone = false;
     if(!initDone) {
-      if(!loadModule(ORBIS_SYSMODULE_MOUSE,"mouse")) {
+      if(!loadModule(ModuleMouse,"mouse")) {
         mouse.moduleFailed = true;
         return;
         }
